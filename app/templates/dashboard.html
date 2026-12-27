@@ -1,0 +1,277 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Enterprise Smart Library</title>
+    <style>
+        * { box-sizing: border-box; }
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            color: #1e293b;
+        }
+        header {
+            background: #0f172a;
+            color: white;
+            padding: 25px;
+        }
+        header h1 { margin: 0 0 10px; }
+        main {
+            max-width: 1200px;
+            margin: auto;
+            padding: 24px;
+        }
+        .grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+            gap: 20px;
+        }
+        .card {
+            background: white;
+            padding: 20px;
+            border-radius: 10px;
+            margin-bottom: 20px;
+            box-shadow: 0 2px 8px #00000010;
+            overflow-x: auto;
+        }
+        h2 { color: #1e3a8a; margin-top: 0; }
+        input, select, button {
+            width: 100%;
+            padding: 11px;
+            margin: 6px 0;
+            border: 1px solid #cbd5e1;
+            border-radius: 5px;
+            font-size: 14px;
+        }
+        button {
+            background: #2563eb;
+            color: white;
+            border: none;
+            cursor: pointer;
+        }
+        button:hover { background: #1d4ed8; }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+        th, td {
+            padding: 12px;
+            text-align: left;
+            border-bottom: 1px solid #e2e8f0;
+        }
+        th { background: #e2e8f0; }
+        .success { color: #15803d; }
+        .error { color: #dc2626; }
+        #message {
+            white-space: pre-wrap;
+            font-weight: bold;
+        }
+        footer {
+            text-align: center;
+            padding: 20px;
+            color: #64748b;
+        }
+    </style>
+</head>
+<body>
+
+<header>
+    <h1>Enterprise Smart Library</h1>
+    <div>Library Management Platform | DevOps Project</div>
+</header>
+
+<main>
+    <div class="grid">
+        <section class="card">
+            <h2>System Health</h2>
+            <p id="health">Checking...</p>
+            <button onclick="checkHealth()">Refresh Status</button>
+        </section>
+
+        <section class="card">
+            <h2>Book Catalog</h2>
+            <p>Total titles: <strong id="bookCount">0</strong></p>
+            <button onclick="loadBooks()">Refresh Catalog</button>
+        </section>
+    </div>
+
+    <section class="card">
+        <h2>Available Books</h2>
+        <input id="search" placeholder="Search by title, author or ISBN">
+        <button onclick="loadBooks()">Search Books</button>
+        <table>
+            <thead>
+                <tr>
+                    <th>Book ID</th>
+                    <th>Title</th>
+                    <th>Author</th>
+                    <th>Available</th>
+                    <th>Total</th>
+                </tr>
+            </thead>
+            <tbody id="bookTable"></tbody>
+        </table>
+    </section>
+
+    <div class="grid">
+        <section class="card">
+            <h2>Register User</h2>
+            <form id="userForm">
+                <input name="user_id" placeholder="User ID" required>
+                <input name="name" placeholder="Full Name" required>
+                <input name="email" type="email" placeholder="Email" required>
+                <select name="role">
+                    <option>Student</option>
+                    <option>Faculty</option>
+                </select>
+                <button type="submit">Register User</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Add Book</h2>
+            <form id="bookForm">
+                <input name="book_id" placeholder="Book ID" required>
+                <input name="title" placeholder="Book Title" required>
+                <input name="author" placeholder="Author" required>
+                <input name="isbn" placeholder="ISBN" required>
+                <input name="total_copies" type="number" min="1" value="1" required>
+                <button type="submit">Add Book</button>
+            </form>
+        </section>
+
+        <section class="card">
+            <h2>Borrow / Return</h2>
+            <input id="loanUser" placeholder="User ID">
+            <input id="loanBook" placeholder="Book ID">
+            <button onclick="loanAction('borrow')">Borrow Book</button>
+            <button onclick="loanAction('return')">Return Book</button>
+        </section>
+    </div>
+
+    <section class="card">
+        <h2>Operation Result</h2>
+        <div id="message" role="status">Ready.</div>
+    </section>
+</main>
+
+<footer>Enterprise Smart Library Management Platform | Version 1.0.0</footer>
+
+<script>
+    function showMessage(message, success) {
+        const element = document.getElementById("message");
+        element.textContent = message;
+        element.className = success ? "success" : "error";
+    }
+
+    async function api(path, method = "GET", data = null) {
+        const options = { method };
+        if (data !== null) {
+            options.headers = { "Content-Type": "application/json" };
+            options.body = JSON.stringify(data);
+        }
+        const response = await fetch("/api" + path, options);
+        const result = await response.json();
+
+        if (!response.ok) {
+            throw new Error(result.error || "Request failed");
+        }
+        return result;
+    }
+
+    async function checkHealth() {
+        const element = document.getElementById("health");
+        try {
+            const result = await api("/health");
+            element.textContent = result.status;
+            element.className = "success";
+        } catch (error) {
+            element.textContent = "DOWN";
+            element.className = "error";
+        }
+    }
+
+    async function loadBooks() {
+        try {
+            const query = document.getElementById("search").value;
+            const result = await api("/books?q=" + encodeURIComponent(query));
+            document.getElementById("bookCount").textContent = result.count;
+
+            const table = document.getElementById("bookTable");
+            table.replaceChildren();
+
+            result.books.forEach(book => {
+                const row = document.createElement("tr");
+                [
+                    book.book_id,
+                    book.title,
+                    book.author,
+                    book.available_copies,
+                    book.total_copies
+                ].forEach(value => {
+                    const cell = document.createElement("td");
+                    cell.textContent = value;
+                    row.appendChild(cell);
+                });
+                table.appendChild(row);
+            });
+        } catch (error) {
+            showMessage(error.message, false);
+        }
+    }
+
+    document.getElementById("userForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.target));
+        try {
+            const result = await api("/users", "POST", data);
+            showMessage(result.message, true);
+            event.target.reset();
+        } catch (error) {
+            showMessage(error.message, false);
+        }
+    });
+
+    document.getElementById("bookForm").addEventListener("submit", async event => {
+        event.preventDefault();
+        const data = Object.fromEntries(new FormData(event.target));
+        data.total_copies = Number(data.total_copies);
+
+        try {
+            const result = await api("/books", "POST", data);
+            showMessage(result.message, true);
+            event.target.reset();
+            await loadBooks();
+        } catch (error) {
+            showMessage(error.message, false);
+        }
+    });
+
+    async function loanAction(action) {
+        const data = {
+            user_id: document.getElementById("loanUser").value.trim(),
+            book_id: document.getElementById("loanBook").value.trim()
+        };
+
+        if (!data.user_id || !data.book_id) {
+            showMessage("Enter both User ID and Book ID.", false);
+            return;
+        }
+
+        try {
+            const result = await api("/" + action, "POST", data);
+            showMessage(result.message, true);
+            await loadBooks();
+        } catch (error) {
+            showMessage(error.message, false);
+        }
+    }
+
+    checkHealth();
+    loadBooks();
+</script>
+
+</body>
+</html>
